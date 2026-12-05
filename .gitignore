@@ -63,6 +63,7 @@ checkpoints/
 
 # Operational handoffs and lab-specific evidence reports
 docs/session-handoff-*.md
+docs/CODEX_*.md
 docs/wazuh-lab-validation.md
 docs/a1-*-result.md
 docs/a1-complete-campaign-result.md
