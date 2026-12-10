@@ -1,236 +1,176 @@
+![AlertGraph — Hybrid Attack Correlation. Orange alerts converge into a turquoise graph.](docs/assets/alertgraph-banner.svg)
+
 # AlertGraph — Hybrid Attack Correlation
 
-AlertGraph est un projet académique de corrélation d'alertes de cybersécurité.
-Il combine la **similarité observable** entre alertes et leur **compatibilité
-causale** afin d'identifier les événements susceptibles d'appartenir à une même
-attaque et de reconstruire leur progression sous forme de graphe explicable.
+AlertGraph is a cybersecurity research project that links security alerts through observable similarity, causal compatibility, and machine learning to reconstruct explainable attack graphs.
 
-Le dépôt contient le moteur déterministe V1, le pipeline Machine Learning
-évalué, les stratégies de reconstruction graphique, l'intégration Wazuh et les
-fondations du dataset supervisé V2. Les datasets publics, modèles générés,
-événements Wazuh réels et preuves du laboratoire ne sont pas publiés.
+![Python](https://img.shields.io/badge/Python-research-3776AB?logo=python&logoColor=white) ![JavaScript](https://img.shields.io/badge/JavaScript-engine-F7DF1E?logo=javascript&logoColor=black) ![Machine learning](https://img.shields.io/badge/Machine%20Learning-V1%20evaluation-25677D) ![Wazuh](https://img.shields.io/badge/Wazuh-telemetry-1670A6) ![Research project](https://img.shields.io/badge/Status-Research%20Project-146257)
 
-## Objectif scientifique
+[Try the synthetic demo](#getting-started) · [V1 results](#scientific-results--v1) · [Scientific documentation](#scientific-documentation)
 
-Une alerte isolée décrit rarement toute une attaque. AlertGraph cherche à :
+## Overview
 
-1. normaliser des alertes hétérogènes ;
-2. compresser les répétitions en méta-alertes sans perdre leur provenance ;
-3. générer un ensemble borné de relations candidates ;
-4. estimer leur corrélation par similarité, causalité ou approche hybride ;
-5. regrouper les alertes corrélées et reconstruire un graphe d'incident ;
-6. conserver une explication et une traçabilité jusqu'aux événements bruts.
+A security alert reports a local observation. Incident investigation also needs to establish which observations belong together, in what sequence, and with what evidence. AlertGraph combines similarity in fields such as time, entities, and signatures with compatibility between inferred attack stages. It evaluates manual and learned scores for candidate relationships and reconstructs groups and graphs that can be inspected alongside their source events. Causal compatibility indicates that a transition is plausible. Direct causation requires independent evidence.
 
-Une relation de corrélation ne constitue pas automatiquement une preuve de
-causalité directe. Le projet distingue les événements observés, les catégories
-inférées et les relations prédites.
+## Key features
+
+| Area | Available in the repository |
+| --- | --- |
+| Alert preparation | Normalization of heterogeneous JSON, JSONL, and CSV alerts. The research pipeline supports reversible meta-alert aggregation and bounded candidate generation. |
+| Correlation | Observable similarity, causal compatibility, and manual hybrid scoring. V1 also includes evaluated scikit-learn pair classification and graph reconstruction strategies. |
+| Investigation | Local dashboard for predicted groups and inferred stages, with drill-down from meta-alerts to source events in a compatible run. |
+| Telemetry and evidence | Wazuh integration and experimental Windows Sysmon evidence tooling. V2 includes versioned schemas, evidence provenance, and strict supervision utilities. |
 
 ## Architecture
 
-```text
-Alertes IDS / Wazuh
-        │
-        ▼
-Normalisation observable
-        │
-        ▼
-Compression réversible en méta-alertes
-        │
-        ▼
-Génération de candidats bornée
-        │
-        ├── Similarité : entités, texte, temps, contexte
-        └── Causalité  : étapes observables et compatibilité technique
-        │
-        ▼
-Score manuel ou classificateur hybride ML
-        │
-        ▼
-Reconstruction du graphe et évaluation
-        │
-        ▼
-Interface d'investigation locale
+```mermaid
+flowchart TD
+    A["Observed security alerts"] --> B["Observable normalization"]
+    B --> C["Reversible meta-alert compression"]
+    C --> D["Bounded candidate generation"]
+    D --> E["Calculated similarity features and causal compatibility"]
+    B --> I["Inferred stage categories"]
+    I --> E
+    E --> F["Manual or ML correlation scoring"]
+    F --> P["Predicted relationships"]
+    P --> G["Graph reconstruction"]
+    G --> H["Local investigation interface"]
+    A -. "Source event references" .-> H
+    T["Separate ground-truth evidence"] --> V["Supervision and evaluation"]
+    D -. "Candidate identities" .-> V
+    P -. "Evaluation only" .-> V
+    G -. "Evaluation only" .-> V
 ```
 
-## État du projet
+This is the research pipeline. The small JavaScript demo runs the deterministic path directly on the supplied alerts. Ground truth supports supervision and evaluation outside the observable feature path and is unavailable during inference.
 
-### AlertGraph V1
+## Scientific results — V1
 
-- moteur JavaScript déterministe de normalisation, scoring et regroupement ;
-- fonction hybride manuelle `α × similarité + (1 − α) × causalité` ;
-- `HistGradientBoostingClassifier` pour la classification hybride apprise ;
-- validation imbriquée par scénario sur les huit scénarios AIT-ADS ;
-- évaluations de développement sur AIT-ADS et analyses externes sur SOCBED et
-  DARPA 2000 ;
-- quatre stratégies de reconstruction graphique, avec conservation de la
-  baseline scientifique dans le pipeline Wazuh ;
-- interface locale de consultation progressive des incidents et événements.
+The AIT-ADS study used **2,655,821 original alerts** across **eight scenarios**, represented by **425,777 reversible meta-alerts**. The final search considered **13 ML configurations**. Nested scenario-grouped validation used seven scenarios for development and held one scenario out in each outer fold. Inner validation selected the configuration, threshold, and iteration count. AIT-ADS informed the method development, so these figures are reported as development results. [Experimental protocol](docs/experimental-protocol.md)
 
-Le protocole détaillé, les résultats et leurs limites sont documentés dans
-[`docs/experimental-protocol.md`](docs/experimental-protocol.md).
+### Pair classification
 
-### AlertGraph V2 — en développement
+Macro results over the outer scenario folds. The two rows compare documented nested search protocols for the learned approach.
 
-V2 vise une supervision plus fiable à partir d'activités contrôlées dans un
-laboratoire Wazuh :
+| Nested search | Macro F1 | Balanced accuracy | Average precision | MCC |
+| --- | ---: | ---: | ---: | ---: |
+| Initial strict search | 71.5% | 82.9% | 69.4% | 0.706 |
+| Final strict search (13 configurations) | **73.3%** | **83.9%** | **70.7%** | **0.727** |
 
-- schémas JSON versionnés et validateurs stricts ;
-- séparation `development` / `validation` / `final-test` ;
-- preuves d'exécution, provenance et empreintes SHA-256 ;
-- décisions `member-verified`, `nonmember-verified` ou exclusion ;
-- aucune utilisation des labels faibles pour l'apprentissage V2 ;
-- audit temporel multi-échantillons avec incertitude mesurée ;
-- capture TCP persistante et association déterministe événement–activité ;
-- jointure de la vérité terrain après les transformations observables.
+### Graph reconstruction
 
-**ML V2 n'est pas entraîné et le dataset V2 n'est pas encore déclaré prêt pour
-l'apprentissage (`training_ready: false`).**
+Separate comparison on AIT attack nodes using out-of-fold predictions. The hybrid strategy uses a manual-and-ML core and constrained ML bridges.
 
-Voir :
+| Reconstruction strategy | Incorrect edges | B³ on meta-alerts | ARI on meta-alerts |
+| --- | ---: | ---: | ---: |
+| Initial ML-only graph | 223,870 | 0.487 | 0.222 |
+| Manual core + ML bridges | **55,794** | **0.492** | **0.224** |
 
-- [`docs/wazuh-supervised-dataset-v2-design.md`](docs/wazuh-supervised-dataset-v2-design.md) ;
-- [`docs/alertgraph-v2-ml-roadmap.md`](docs/alertgraph-v2-ml-roadmap.md) ;
-- [`docs/label-supervision-audit-v1.md`](docs/label-supervision-audit-v1.md).
+The **75.1% relative reduction** applies to incorrect graph edges under this protocol. Improvements in grouping were modest, and the manual-only baseline performed better on the reported SOCBED graph comparison. [Protocol and external comparisons](docs/experimental-protocol.md)
 
-## Organisation du dépôt
+## Project status — V1 vs V2
 
-```text
-config/             configuration non sensible et mapping Wazuh
-data/               petit exemple synthétique uniquement
-docs/               protocole et rapports scientifiques
-lab/                orchestration du laboratoire et pipeline dataset V2
-lab/dataset_v2/     schémas, validateurs, collecte et tests V2
-ml/                 datasets, caractéristiques, modèles et graphes
-public/             interface Web locale
-src/                moteur déterministe et serveur Node.js
-test/               tests du moteur JavaScript
+| Version | Status | Scope |
+| --- | --- | --- |
+| **V1** | Implemented and experimentally evaluated | Deterministic scoring, learned pair classification, and graph reconstruction with documented development and external analyses. |
+| **V2** | Ongoing research and dataset development | Strict supervision, versioned schemas, independently verified labels and evidence provenance, campaign-level separation, and conservative candidate generation. |
+
+**ML V2 is not trained. Training readiness: false.** (`training_ready: false`)
+
+The public V2 snapshot passed **188 synthetic software tests on 18 November 2026**. This is a historical software-validation count, separate from model-performance evaluation. [Public implementation](docs/v2-public-implementation.md) · [Research status](docs/v2-research-status.md)
+
+## Dashboard & demo
+
+The dashboard presents predicted groups, inferred stages, relation counts, and event-level traceability. Node-link graph data is available in the V1 report. The public synthetic report is available through the CLI and a local API endpoint. The dashboard expects a compatible run whose operational data is outside this repository.
+
+The captures below show the existing dashboard in a clean, local copy. Its fixture was derived from the six public demo alerts and the deterministic engine's output. The adapter mapped each alert to one display node and used documentation IP ranges in the displayed event data. The French interface labels are unchanged. The captures illustrate interaction and traceability on synthetic data.
+
+![AlertGraph overview showing two predicted groups and the inferred stages of the selected group](docs/assets/dashboard-synthetic-overview.png)
+
+*Investigation overview. Six synthetic alerts form two predicted groups. The selected group's detail shows its four predicted relationships and its stage drill-down.*
+
+![AlertGraph event dialog showing the selected synthetic alert and its JSON record](docs/assets/dashboard-synthetic-trace.png)
+
+*Event traceability. Opening a source event from a display node reveals its synthetic JSON record.*
+
+## Technology stack
+
+| Area | Stack |
+| --- | --- |
+| Core engine | JavaScript on Node.js |
+| ML and data processing | Python, scikit-learn, NumPy, pandas, PyArrow, joblib |
+| Graph analysis | Python igraph, Leidenalg |
+| Security telemetry | Wazuh and Windows Sysmon |
+| Web interface | HTML, CSS, browser JavaScript, Node.js HTTP |
+| Validation | Node.js test runner, Python unittest, JSON Schema, PowerShell evidence tests |
+
+## Getting started
+
+**Public synthetic demo:** Node.js 18 or later suffices. There are no npm runtime dependencies to install.
+
+```sh
+npm run demo
+npm test
+npm start
 ```
 
-Les répertoires `output/`, `data/external/`, `data/processed/` et `lab/runs/`
-sont volontairement exclus de Git : ils peuvent contenir des datasets soumis à
-leurs licences, des modèles générés ou des preuves réelles du laboratoire.
+The first command writes `output/demo-report.json`. After the server starts, open [the synthetic report API](http://127.0.0.1:8080/api/report). The [investigation interface](http://127.0.0.1:8080/) uses compatible run documents under `lab/runs/`. In a fresh checkout, the API serves the synthetic example and the dashboard reports an empty run list. The server binds to loopback. If working in a private checkout, use a clean public copy for the demo.
 
-## Installation
+**Advanced research:** Use Python 3.10 or later in a virtual environment. Install the requirements for the part of the project you are working on.
 
-### Prérequis
-
-- Node.js 18 ou plus récent ;
-- Python 3.10 ou plus récent ;
-- PowerShell pour les exemples Windows du laboratoire.
-
-### Environnement Python
-
-```powershell
+```sh
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+# Activate the environment for your shell, then install the relevant dependencies.
 python -m pip install -r requirements-ml.txt
 python -m pip install -r lab/dataset_v2/requirements.txt
+python -m unittest lab.dataset_v2.ml_next.test_matched_contrasts
 ```
 
-Les scripts utilisant AIT-ADS, SOCBED ou DARPA nécessitent que l'utilisateur
-télécharge lui-même les datasets depuis leurs sources officielles et respecte
-leurs licences.
+Use the [experimental protocol](docs/experimental-protocol.md) for dataset preparation and evaluation. Obtain research datasets from their official sources and follow their terms. PowerShell is needed only for Windows-specific tooling, outside the synthetic demo.
 
-## Démonstration locale
+## Repository structure
 
-Exécuter le moteur déterministe sur l'exemple synthétique :
-
-```powershell
-node src/cli.js --input data/demo-alerts.json --output output/demo-report.json
+```text
+config/          Defaults and public mappings
+data/            Synthetic example
+docs/            Scientific protocol, analyses, and presentation assets
+lab/dataset_v2/  V2 schemas, provenance, reviewers, and tests
+ml/              Dataset preparation, classification, and graph evaluation
+public/          Local investigation frontend
+src/             Deterministic engine, CLI, and HTTP server
+test/            JavaScript tests
 ```
 
-Lancer l'interface Web :
+## Scientific documentation
 
-```powershell
-node src/server.js
-```
+| Document | Language |
+| --- | --- |
+| [Experimental protocol and results](docs/experimental-protocol.md) | French |
+| [Graph merge and fragmentation diagnostics](docs/graph-fusion-fragmentation-diagnostic.md) | French |
+| [V1 label supervision audit](docs/label-supervision-audit-v1.md) | French |
+| [V2 supervised dataset design](docs/wazuh-supervised-dataset-v2-design.md) | French |
+| [V2 research status](docs/v2-research-status.md) | French |
+| [Public V2 implementation](docs/v2-public-implementation.md) | English |
 
-Puis ouvrir <http://127.0.0.1:8080>.
+## Limitations
 
-Les runs réels ne sont pas fournis. L'interface les charge depuis `lab/runs/`
-lorsqu'ils sont produits localement.
+- Candidate coverage bounds which relationships can be recovered. Causal mappings are incomplete and transfer across scenarios varies.
+- Incorrect edges can merge separate incidents. Missing edges can fragment one incident even when pair-classification metrics look strong.
+- AIT-ADS results reflect development evaluation. They provide no deployment-level guarantee.
+- V2 still needs independent campaigns, sufficient strictly supervised positives and difficult negatives, and a reserved final evaluation.
 
-## Pipeline scientifique AIT-ADS
+## Security & ethical use
 
-Après avoir placé les archives officielles dans `data/external/ait_ads/` :
+AlertGraph is intended for research, teaching, and authorized cybersecurity environments. The dashboard is a local research tool. Private data, operational evidence, credentials, and sensitive configuration are excluded from publication. Demonstrate the project using the synthetic example.
 
-```powershell
-python ml/build_pair_dataset.py `
-  data/external/ait_ads/ait_ads.zip `
-  data/external/ait_ads/alerts_csv.zip `
-  data/processed/ait_pairs_v1
+## Authors & references
 
-python ml/evaluate_nested_baselines.py `
-  data/processed/ait_pairs_v1 `
-  --output output/nested-baselines.json
+AlertGraph is a collaborative academic project. This repository is maintained under [Aym3nGharbi](https://github.com/Aym3nGharbi). See the [repository contributor history](https://github.com/Aym3nGharbi/AlertGraph-Hybrid-Attack-Correlation/graphs/contributors) for public Git attribution.
 
-python ml/evaluate_nested_ml.py `
-  data/processed/ait_pairs_v2 `
-  --feature-profile directional `
-  --output output/nested-ml.json
-```
+- [AIT Alert Data Set (AIT-ADS)](https://zenodo.org/records/8263181) and Landauer, Skopik, and Wurzenberger, [Introducing a New Alert Data Set for Multi-Step Attack Analysis](https://doi.org/10.1145/3675741.3675748).
+- [SOCBED](https://github.com/fkie-cad/socbed) and [Reproducible and Adaptable Log Data Generation for Sound Cybersecurity Experiments](https://arxiv.org/abs/2111.07847).
+- [DARPA 2000 scenario-specific datasets, MIT Lincoln Laboratory](https://www.ll.mit.edu/r-d/datasets/2000-darpa-intrusion-detection-scenario-specific-datasets).
 
-Les champs de vérité terrain sont séparés des caractéristiques observables et
-ne participent pas à la génération des candidats ou au calcul des scores.
+## License
 
-## Tests
-
-```powershell
-# Moteur JavaScript
-node --test
-
-# Pipeline ML
-python -m unittest discover -s ml -p "test_*.py"
-
-# Dataset supervisé V2
-python -m unittest discover -s lab/dataset_v2 -p "test_*.py"
-```
-
-## Sécurité et données
-
-- N'exécutez les scénarios de laboratoire que sur une infrastructure isolée et
-  autorisée.
-- Ne versionnez jamais de clé, mot de passe, token, événement Wazuh réel ou
-  reçu d'exécution.
-- Les identifiants de campagne, marqueurs et labels de supervision ne doivent
-  jamais devenir des caractéristiques ML.
-- Les annotations incertaines restent exclues au lieu d'être transformées en
-  vérités artificielles.
-
-## Limites actuelles
-
-- La qualité des graphes dépend de la couverture des relations candidates et du
-  mapping causal disponible.
-- Une bonne classification pair-à-pair ne garantit pas une reconstruction
-  parfaite : une arête incorrecte peut fusionner deux incidents et une arête
-  manquante peut fragmenter une attaque.
-- Les résultats AIT-ADS déjà consultés pendant la conception sont des résultats
-  de développement, pas un test final totalement indépendant.
-- La généralisation des seuils varie selon les environnements.
-- V2 doit encore collecter suffisamment de négatifs forts et être validé sur
-  des campagnes entièrement réservées avant tout réentraînement.
-
-## Documentation scientifique
-
-- [Protocole expérimental](docs/experimental-protocol.md)
-- [Diagnostic des fusions et fragmentations](docs/graph-fusion-fragmentation-diagnostic.md)
-- [Consensus avant forêt](docs/consensus-before-forest-experiment.md)
-- [Conception multi-preuves](docs/multi-proof-component-union-design.md)
-- [Audit de supervision V1](docs/label-supervision-audit-v1.md)
-- [Conception du dataset Wazuh V2](docs/wazuh-supervised-dataset-v2-design.md)
-
-## Utilisation responsable
-
-Ce projet est destiné à la recherche, à l'enseignement et aux laboratoires de
-cybersécurité autorisés. Les scripts de simulation ne doivent pas être utilisés
-contre des systèmes tiers ou sans permission explicite.
-
-
-## Current V2 implementation
-
-Strict provenance/cleanup, experimental C1/C2 compression and conservative
-candidates, exact sudo-message parsing, and Windows/Sysmon parent-child pilot
-tooling are available. See [the public V2 guide](docs/v2-public-implementation.md).
-Operational lab data and private campaign protocols are excluded. ML V2 remains
-untrained and `training_ready` remains `false`.
+The repository currently has no license file. Check the applicable rights with the authors before reuse or redistribution. Third-party resources have their own terms.
